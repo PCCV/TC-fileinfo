@@ -1,4 +1,4 @@
-Version Information Viewer Ver 2.23
+Version Information Viewer Ver 2.24
 plugin for Total Commander (version 5.50 and above only)
 ===================================
 first, this viewer was intended to check all files for a Version Ressource and display it.
@@ -89,6 +89,8 @@ Ms-Rem (Ms-Rem@yandex.ru) for Disassembly DLL (CADT.DLL)
 
 History :
 ---------
+2.24 - 20.11.2024
+   - Added : CPU support for ARM/ARM64/ARM64EC
 2.23 - 18.05.2017
    - Fixed : ListLoadNext not really working (content not changed)
    - Fixed : Pointer moved to arbitrary location
