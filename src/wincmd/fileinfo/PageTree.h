@@ -6,6 +6,7 @@
 #endif // _MSC_VER > 1000
 // PageTree.h : header file
 //
+#include <afxtempl.h>
 #include "resource.h"
 #include "..\common\ResizePage.h"
 #include "..\common\wait.h"
@@ -27,6 +28,8 @@ public:
    void SetPtr(PVOID ptr) { m_ptr = ptr; }
    void SetFillTree(pfunc FT) { FillTree = FT; }
    void Renew(PVOID pPE);
+   virtual BOOL DoFind(LPCTSTR text, int flags);
+   void ExpandAll(BOOL expand);
 
 // Dialog Data
    //{{AFX_DATA(CPageTree)
@@ -39,6 +42,14 @@ public:
 
 protected:
 	void CleanUp();
+	void Fill();
+	void ExpandBranch(HTREEITEM hItem, UINT code);
+	void CollectItems(HTREEITEM hItem, CArray<HTREEITEM, HTREEITEM> &items);
+	void AppendBranchText(HTREEITEM hItem, int depth, CString &text);
+	CString GetItemDescription(HTREEITEM hItem);
+	void CopySelected();
+	void CopyTree();
+	void OpenInLister(HTREEITEM hItem);
 
 // Overrides
    // ClassWizard generate virtual function overrides
@@ -55,6 +66,11 @@ protected:
    //{{AFX_MSG(CPageTree)
 	   virtual BOOL OnInitDialog();
 	   	afx_msg void OnDestroy( );
+	afx_msg void OnExpandAll();
+	afx_msg void OnCollapseAll();
+	afx_msg void OnContextMenu(CWnd* pWnd, CPoint point);
+	afx_msg BOOL OnMenu(UINT nID);
+	afx_msg void OnDblclkTree(NMHDR* pNMHDR, LRESULT* pResult);
    //}}AFX_MSG
    DECLARE_MESSAGE_MAP()
 

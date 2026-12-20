@@ -7,6 +7,9 @@
 #define __PEEXE_H__
 
 #include "exefile.h"
+#include "neexe.h"
+#include <set>
+#include <string>
 #include <delayimp.h>
 #include "decplug.h"
 #include "dependencylist.h"
@@ -18,12 +21,20 @@ class PE_EXE : public EXE_FILE
 	PIMAGE_NT_HEADERS32	m_pNtHdr;
 	PIMAGE_NT_HEADERS64	m_pNtHdr64;
 	MODULE_DEPENDENCY_LIST *m_pdep;
+	NE_MODULE			*m_pNE;			// 16-bit New Executable, parsed on demand
 	DWORD EntryPointRAW, EntryPointRVA;
 public:
 	PE_EXE( PSTR pszFileName );
 	~PE_EXE( );
 	BOOL IsValid() { return m_pNtHdr ? TRUE : FALSE; }
+	// 16-bit New Executable (Windows 3.x / OS/2 1.x)
+	NE_MODULE *GetNE();
+	BOOL IsNE() { NE_MODULE *pNE = GetNE(); return (pNE && pNE->IsValid()) ? TRUE : FALSE; }
 	BOOL IsCoded();
+	// Names and ordinals in the export table, read from the file (works for
+	// 32- and 64-bit files whatever the bitness of Total Commander)
+	BOOL GetExportSet(std::set<std::string> &names, std::set<DWORD> &ordinals);
+	BOOL HasExportName(PCSTR name);
 	void Save(CString st);
 	DecPlugin *GetDecPtr() { return m_pDec; }
 	PIMAGE_NT_HEADERS32 GetIMAGE_NT_HEADERS32( void ) { return m_pNtHdr; }

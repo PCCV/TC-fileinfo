@@ -37,6 +37,7 @@
 #define IDS_STRING7                     34
 #define IDS_STRING34                    34
 #define IDS_STRING35                    35
+#define IDS_STRING36                    36
 #define IDD_fi                          106
 #define IDD_About                       129
 #define IDD_PageDll                     131
@@ -89,17 +90,26 @@
 #define IDC_nbfunc                      1069
 #define IDC_Edit                        1070
 #define IDC_support                     1072
+#define IDC_EXPANDALL                   1073
+#define IDC_COLLAPSEALL                 1074
+#define IDC_expandtree                  1075
 #define ID_COPY                         40006
 #define ID_COPY_S                       40007
 #define ID_SELECTALL                    40008
+#define ID_EXPANDALL                    40020
+#define ID_COLLAPSEALL                  40021
+#define ID_OPENLISTER                   40022
+#define ID_COPYITEM                     40023
+#define ID_COPYTREE                     40024
+#define ID_TESTIMPORT                   40025
 
 // Next default values for new objects
 // 
 #ifdef APSTUDIO_INVOKED
 #ifndef APSTUDIO_READONLY_SYMBOLS
 #define _APS_NEXT_RESOURCE_VALUE        195
-#define _APS_NEXT_COMMAND_VALUE         40001
-#define _APS_NEXT_CONTROL_VALUE         1071
+#define _APS_NEXT_COMMAND_VALUE         40026
+#define _APS_NEXT_CONTROL_VALUE         1076
 #define _APS_NEXT_SYMED_VALUE           101
 #endif
 #endif

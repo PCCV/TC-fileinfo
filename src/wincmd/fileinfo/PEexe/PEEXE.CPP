@@ -16,6 +16,7 @@ PE_EXE::PE_EXE( PSTR pszFileName ) : EXE_FILE( pszFileName )
 	m_pNtHdr64 = (PIMAGE_NT_HEADERS64) m_pNtHdr;
 	m_pDec = NULL;
 	m_pdep = NULL;
+	m_pNE = NULL;
 	m_btested = FALSE;
 
     if ( FALSE == EXE_FILE::IsValid() )	return;
@@ -34,6 +35,7 @@ PE_EXE::PE_EXE( PSTR pszFileName ) : EXE_FILE( pszFileName )
 PE_EXE::~PE_EXE( )
 { 
 	if (m_pdep) { delete m_pdep; m_pdep = NULL; }
+	if (m_pNE) { delete m_pNE; m_pNE = NULL; }
 	if (m_pDec) { Detach(); delete m_pDec ; m_pDec = NULL; } 
 }
 
@@ -171,8 +173,55 @@ PIMAGE_SECTION_HEADER PE_EXE::GetEnclosingSectionHeader( DWORD rva )
     return 0;
 }
 
+BOOL PE_EXE::GetExportSet(std::set<std::string> &names, std::set<DWORD> &ordinals)
+{
+	names.clear();
+	ordinals.clear();
+	if (!IsValid()) return FALSE;
+	PIMAGE_EXPORT_DIRECTORY exp = GetExportsDesc();
+	PBYTE base = GetBasePtr();
+	PBYTE end = base + GetFileSize();
+#define PE_IN_FILE(p, n) ((PBYTE)(p) >= base && (size_t)(n) <= (size_t)(end - (PBYTE)(p)))
+	if (!exp || !PE_IN_FILE(exp, sizeof(*exp))) return FALSE;
+	DWORD nNames = exp->NumberOfNames, nFuncs = exp->NumberOfFunctions;
+	PDWORD nameRvas = (PDWORD) GetReadablePointerFromRVA( exp->AddressOfNames );
+	PDWORD functions = (PDWORD) GetReadablePointerFromRVA( exp->AddressOfFunctions );
+	if (nameRvas && nNames < 0x100000 && PE_IN_FILE(nameRvas, nNames * sizeof(DWORD)))
+		for (DWORD i = 0; i < nNames; i++)
+		{
+			PSTR n = (PSTR) GetReadablePointerFromRVA( nameRvas[i] );
+			if (!n || !PE_IN_FILE(n, 1)) continue;
+			size_t max = end - (PBYTE) n;
+			size_t len = strnlen(n, max);
+			if (len < max) names.insert(std::string(n, len));
+		}
+	if (functions && nFuncs < 0x100000 && PE_IN_FILE(functions, nFuncs * sizeof(DWORD)))
+		for (DWORD i = 0; i < nFuncs; i++)
+			if (functions[i]) ordinals.insert(exp->Base + i);
+#undef PE_IN_FILE
+	return TRUE;
+}
+
+BOOL PE_EXE::HasExportName(PCSTR name)
+{
+	std::set<std::string> names;
+	std::set<DWORD> ordinals;
+	return GetExportSet(names, ordinals) && names.count(name) ? TRUE : FALSE;
+}
+
+NE_MODULE *PE_EXE::GetNE()
+{
+	if (!m_pNE && EXE_FILE::IsValid() && GetExeType() == exeType_NE)
+	{
+		m_pNE = new NE_MODULE;
+		m_pNE->Parse(GetBasePtr(), GetFileSize());
+	}
+	return m_pNE;
+}
+
 BOOL PE_EXE::IsCoded()
 {
+	if (GetExeType() != exeType_PE) return FALSE;	// unpacker plugins handle PE files only
 	if (!m_btested) 
 		if (!IsAttached())
 		{

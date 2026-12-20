@@ -3,6 +3,7 @@ EXPORTS
   ListLoadNext
   ListLoad
 ;  ListPrint
+  ListSearchText
   ListSendCommand
   ListCloseWindow
   ListSetDefaultParams

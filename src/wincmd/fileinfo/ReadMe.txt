@@ -1,4 +1,4 @@
-Version Information Viewer Ver 2.24
+Version Information Viewer Ver 2.25
 plugin for Total Commander (version 5.50 and above only)
 ===================================
 first, this viewer was intended to check all files for a Version Ressource and display it.
@@ -48,6 +48,8 @@ ActivePage=1            :
 Undecorate=1            : demangle microsoft and borland C++ functions (0 don't)
 Dump_res=0              : 1 = Dump Resources (0 don't)
 ShowDebug=0             : 1 = Show Debug information (0 don't)
+Dump_Reloc=0            : 1 = Show relocations in 'Image File Header' (PE and NE files)
+ExpandTree=1            : 1 = expand the whole 'Dll Dependency' tree (0 = only the first level)
 MaxDepth=2              : Depth of DLL Dependencies analysis
 W95Protect=1            : with protection, all fonctions of fileinfo are not activated, (0 to disable)
 ComInt=1                : pre-detect COM Interface (0 to disable but some OLE type library will be not detected)

@@ -39,6 +39,25 @@ VERSION GetSystemVersion()
          return ver;
    }
 	
+   // Since Windows 8.1, GetVersionEx() reports 6.2 to applications without a
+   // compatibility manifest (like the lister): ask ntdll for the real version
+   {
+	   typedef LONG (WINAPI *PRTLGETVERSION)(OSVERSIONINFOEXW *);
+	   HMODULE hNtdll = GetModuleHandle("ntdll.dll");
+	   PRTLGETVERSION pRtlGetVersion = hNtdll ? (PRTLGETVERSION) GetProcAddress(hNtdll, "RtlGetVersion") : NULL;
+	   OSVERSIONINFOEXW rv;
+	   ZeroMemory(&rv, sizeof(rv));
+	   rv.dwOSVersionInfoSize = sizeof(rv);
+	   if (pRtlGetVersion && pRtlGetVersion(&rv) == 0 && rv.dwPlatformId == VER_PLATFORM_WIN32_NT)
+	   {
+		   osvi.dwMajorVersion = rv.dwMajorVersion;
+		   osvi.dwMinorVersion = rv.dwMinorVersion;
+		   osvi.dwBuildNumber = rv.dwBuildNumber;
+		   osvi.wServicePackMajor = rv.wServicePackMajor;
+		   osvi.wProductType = rv.wProductType;
+	   }
+   }
+
    ver.major = osvi.dwMajorVersion;
    ver.minor = osvi.dwMinorVersion;
    ver.sp = osvi.wServicePackMajor;
@@ -49,6 +68,17 @@ VERSION GetSystemVersion()
 	switch (osvi.dwPlatformId)
    {// Test for the Windows NT product family.
       case VER_PLATFORM_WIN32_NT:
+		 if ( osvi.dwMajorVersion > 6 || (osvi.dwMajorVersion == 6 && osvi.dwMinorVersion >= 2) )
+		 {
+			 if ( osvi.wProductType != VER_NT_WORKSTATION )
+				 ver.ver = WND_SERVER;
+			 else if ( osvi.dwMajorVersion >= 10 )
+				 ver.ver = ( osvi.dwBuildNumber >= 22000 ) ? WND_WIN11 : WND_WIN10;
+			 else if ( osvi.dwMinorVersion >= 3 )
+				 ver.ver = WND_WIN81;
+			 else
+				 ver.ver = WND_WIN8;
+		 }
 		 if ( osvi.dwMajorVersion == 6)
 		 {
 			 if ( osvi.dwMinorVersion == 0 )
@@ -210,6 +240,11 @@ CString GetSystemVersionName(VERSION &ver)
 	switch (ver.ver)
 	{
 		case 0 : break;
+		case WND_WIN11 : str = ("Microsoft Windows 11 "); break;
+		case WND_WIN10 : str = ("Microsoft Windows 10 "); break;
+		case WND_WIN81 : str = ("Microsoft Windows 8.1 "); break;
+		case WND_WIN8 : str = ("Microsoft Windows 8 "); break;
+		case WND_SERVER : str = ("Microsoft Windows Server "); break;
 		case WND_SERVER2008R2 : str = ("Microsoft Windows Server 2008 Revision 2 family "); break;
 		case WND_SERVER2008 : str = ("Microsoft Windows Server 2008 family "); break;
 		case WND_SEVEN : str = ("Microsoft Windows Seven "); break;

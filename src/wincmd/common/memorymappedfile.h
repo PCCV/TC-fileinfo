@@ -31,6 +31,7 @@ public:
     
 //    PVOID   GetBase( void ){ return m_pMemoryMappedFileBase; }
 	DWORD   GetBase( void ){ return (DWORD) m_pMemoryMappedFileBase; }
+	PBYTE   GetBasePtr( void ){ return (PBYTE) m_pMemoryMappedFileBase; }	// full pointer (x64 safe)
     DWORD   GetFileSize( void ){ return m_szFile; }
     BOOL    IsValid( void ) { return errMMF_NoError == m_errCode; } 
     errMMF	GetErrorType(){ return m_errCode; }

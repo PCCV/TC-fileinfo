@@ -16,6 +16,9 @@
 #include "pedump\objdump.h"
 #include "pedump\libdump.h"
 #include "dosdump.h"
+#include "peexe\neexe.h"
+
+extern BOOL fShowRelocations;
 	
 /*
 #include "objdump.h"
@@ -62,7 +65,33 @@ CString CreateText1(PVOID ptr, CWait &wait)
 			case exeType_DOS: str += DumpMZHeader( pdosHeader );
 				break;
 			case exeType_NE:  
-				str += DumpNEHeader( pdosHeader );  
+				wait.SetStatus("Dumping NE module...");
+				if (pPE->GetNE() && pPE->GetNE()->IsValid())
+				{
+					// read the imported modules found on disk, to name the functions imported by ordinal
+					const std::vector<NE_MODREF> &mods = pPE->GetNE()->ModuleRefs();
+					std::vector<NE_IMPORT_SOURCE> sources(mods.size());
+					for (size_t i = 0; i < mods.size(); i++)
+					{
+						char szPath[MAX_PATH];
+						sources[i].module = NULL;
+						if (NE_FindModuleFile( mods[i].name.c_str(), pPE->GetPath(), szPath, MAX_PATH ))
+						{
+							NE_MODULE *pMod = new NE_MODULE;
+							if (pMod->LoadFile( szPath ))
+							{
+								sources[i].module = pMod;
+								sources[i].path = szPath;
+							}
+							else delete pMod;
+						}
+					}
+					str += NE_DumpModule( *pPE->GetNE(), fShowRelocations ? true : false, true, &sources ).c_str();
+					for (size_t i = 0; i < sources.size(); i++)
+						delete sources[i].module;
+				}
+				else
+					str += DumpNEHeader( pdosHeader );  
 				str += "\r\nDOS HEADER\r\n";
 				str += DumpMZHeader( pdosHeader );
 				break;
@@ -139,7 +168,35 @@ CString CreateText0(char const *FileToLoad )
 			}
 		} else /**/
 			str += m_info.GetAll();
-   } else str += "No file version information available\r\n\r\n	";
+	} 
+	else
+	{
+		// GetFileVersionInfo() cannot read the resources of 16-bit files on
+		// recent (64-bit) Windows: read the VERSIONINFO resource ourselves
+		NE_MODULE ne;
+		if (ne.LoadFile(FileToLoad) && ne.VersionInfo().valid)
+		{
+			const NE_VERSIONINFO &v = ne.VersionInfo();
+			str += "File Version Information (16-bit resource) : \r\n";
+			for (size_t i = 0; i < v.strings.size(); i++)
+				str += CString(v.strings[i].first.c_str()) + "\t:  " + v.strings[i].second.c_str() + "\r\n";
+			if (v.hasFixed)
+			{
+				Temp.Format("File/Product version\t: %u.%u.%u.%u / %u.%u.%u.%u\r\n",
+					v.fileVersionMS >> 16, v.fileVersionMS & 0xFFFF, v.fileVersionLS >> 16, v.fileVersionLS & 0xFFFF,
+					v.productVersionMS >> 16, v.productVersionMS & 0xFFFF, v.productVersionLS >> 16, v.productVersionLS & 0xFFFF);
+				str += Temp;
+				Temp.Format("File type / Target OS\t: 0x%X / 0x%X\r\n", v.fileType, v.fileOS);
+				str += Temp;
+			}
+			for (size_t i = 0; i < v.translations.size(); i++)
+			{
+				Temp.Format("Language / Code page\t: 0x%04X / %u\r\n", v.translations[i] & 0xFFFF, v.translations[i] >> 16);
+				str += Temp;
+			}
+		}
+		else str += "No file version information available\r\n\r\n	";
+	}
    str +="\r\n";
 
 	FILETIME   ft;
@@ -347,8 +404,8 @@ void CreateChildTree( CTreeCtrl &tree, HTREEITEM &ParentItem, MODULE_DEPENDENCY_
 			    MODULE_DEPENDENCY_LIST *pDepChild = pe.GetDepends();
 
 				if (pModInfo->TestFunction())
-					ChidItem = tree.InsertItem( pModInfo->GetFullName(), 0, 0, ParentItem );
-				else ChidItem = tree.InsertItem( pModInfo->GetFullName(), 4, 4, ParentItem );/**/
+					ChidItem = tree.InsertItem( pModInfo->GetDisplayName(), 0, 0, ParentItem );
+				else ChidItem = tree.InsertItem( pModInfo->GetDisplayName(), 4, 4, ParentItem );/**/
 				if ( pDepChild->IsValid() )
 				{
 					if ( ++depth < MaxDepth )
@@ -356,7 +413,15 @@ void CreateChildTree( CTreeCtrl &tree, HTREEITEM &ParentItem, MODULE_DEPENDENCY_
 					depth--;
 				}
 			}
-			else ChidItem = tree.InsertItem( pModInfo->GetFullName(), 1, 1, ParentItem );/**/
+			else if (pModInfo->IsBuiltin())
+			{	// 16-bit Windows module (KERNEL, USER, GDI...) checked with the built-in export tables
+				CString text;
+				text.Format("%s  (16-bit Windows system module)", pModInfo->GetFullName());
+				int img = pModInfo->TestFunction() ? 0 : 4;
+				ChidItem = tree.InsertItem( text, img, img, ParentItem );
+				tree.SetItemData( ChidItem, TREEDATA_BUILTIN );
+			}
+			else ChidItem = tree.InsertItem( pModInfo->GetDisplayName(), 1, 1, ParentItem );/**/
 		}
 
 	pModInfo = pdep->GetNextDelayedModule( (PMODULE_FILE_INFO) 0 );
@@ -368,8 +433,8 @@ void CreateChildTree( CTreeCtrl &tree, HTREEITEM &ParentItem, MODULE_DEPENDENCY_
 				PE_EXE pe(pModInfo->GetFullName());
 				MODULE_DEPENDENCY_LIST *pDepChild = pe.GetDepends();
 				if (pModInfo->TestFunction())
-					ChidItem = tree.InsertItem( pModInfo->GetFullName(), 2, 2, ParentItem );
-				else ChidItem = tree.InsertItem( pModInfo->GetFullName(), 5, 5, ParentItem );
+					ChidItem = tree.InsertItem( pModInfo->GetDisplayName(), 2, 2, ParentItem );
+				else ChidItem = tree.InsertItem( pModInfo->GetDisplayName(), 5, 5, ParentItem );
 				if ( pDepChild->IsValid() )
 				{
 //TRACE1("fileinfo : %s \n", pModInfo->GetFullName());
@@ -379,7 +444,7 @@ void CreateChildTree( CTreeCtrl &tree, HTREEITEM &ParentItem, MODULE_DEPENDENCY_
 				}
 			} 
 			else 
-				ChidItem = tree.InsertItem( pModInfo->GetFullName(), 3, 3, ParentItem );
+				ChidItem = tree.InsertItem( pModInfo->GetDisplayName(), 3, 3, ParentItem );
 		}
 }
 

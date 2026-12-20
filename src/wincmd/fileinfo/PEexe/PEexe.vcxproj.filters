@@ -26,6 +26,12 @@
     <ClCompile Include="modulefileinfo.cpp">
       <Filter>Source Files</Filter>
     </ClCompile>
+    <ClCompile Include="NEEXE.CPP">
+      <Filter>Source Files</Filter>
+    </ClCompile>
+    <ClCompile Include="NEKNOWN.CPP">
+      <Filter>Source Files</Filter>
+    </ClCompile>
     <ClCompile Include="PEEXE.CPP">
       <Filter>Source Files</Filter>
     </ClCompile>
@@ -47,6 +53,9 @@
       <Filter>Header Files</Filter>
     </ClInclude>
     <ClInclude Include="modulefileinfo.h">
+      <Filter>Header Files</Filter>
+    </ClInclude>
+    <ClInclude Include="NEEXE.H">
       <Filter>Header Files</Filter>
     </ClInclude>
     <ClInclude Include="PEEXE.H">

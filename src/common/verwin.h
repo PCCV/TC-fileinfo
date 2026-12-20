@@ -3,6 +3,11 @@
 
 
 // version
+#define WND_WIN11   19
+#define WND_WIN10   18
+#define WND_WIN81   17
+#define WND_WIN8    16
+#define WND_SERVER  15	// Windows Server 2012 and later
 #define WND_SERVER2008R2 13
 #define WND_SERVER2008 12
 #define WND_SEVEN 11

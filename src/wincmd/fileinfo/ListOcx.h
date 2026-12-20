@@ -43,6 +43,7 @@ public:
 
 	void UpdateFont( void );
 	void SetFontPpty( FontOptions fo) { m_fo = fo; if (!m_first) UpdateFont();}
+	virtual BOOL DoFind(LPCTSTR text, int flags) { return FindInRichEdit(m_ocx, text, flags); }
 	void SetWrap(bool wrap)
 	{ 
 		m_ocx.SetTargetDevice(NULL, wrap); // 1 = wrap on, 0 = wrap off

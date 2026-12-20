@@ -55,6 +55,10 @@ private:
 //  errModuleDependencyList AddModule( PSTR pszFullName );
 	errModuleDependencyList AddDirectModule();
 	errModuleDependencyList AddDirectDelayedModule();
+	errModuleDependencyList AddNEModules();
+	// Find the file Windows would load for an imported DLL name (API sets resolved,
+	// system directory matching the bitness of the file)
+	BOOL FindImportedModule( PCSTR pszName, PSTR szPath, BOOL &bApiSet );
 	void DeletePList(PMODULE_FILE_INFO pList);
 
     errModuleDependencyList m_errorType;    // Error type

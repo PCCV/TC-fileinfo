@@ -12,6 +12,7 @@
 		BOOL sort;
 		BOOL pdata;
 		BOOL reloc;
+		BOOL expandtree;	// expand the whole "Dll Dependency" tree
 		char *p_ini;
 		char tlexc[256];
    };

@@ -239,6 +239,8 @@
     <ClCompile Include="DEPENDENCYLIST.CPP" />
     <ClCompile Include="EXEFILE.CPP" />
     <ClCompile Include="modulefileinfo.cpp" />
+    <ClCompile Include="NEEXE.CPP" />
+    <ClCompile Include="NEKNOWN.CPP" />
     <ClCompile Include="PEEXE.CPP" />
     <ClCompile Include="StdAfx.cpp" />
   </ItemGroup>
@@ -248,6 +250,7 @@
     <ClInclude Include="DEPENDENCYLIST.H" />
     <ClInclude Include="EXEFILE.H" />
     <ClInclude Include="modulefileinfo.h" />
+    <ClInclude Include="NEEXE.H" />
     <ClInclude Include="PEEXE.H" />
     <ClInclude Include="StdAfx.h" />
     <ClInclude Include="upxdec.h" />

@@ -49,6 +49,16 @@ void CPropertySheetRz::CleanUp()
 	} else HookCount--;
 }
 
+// The sheet has no OK/Cancel buttons: ignore IDOK/IDCANCEL whatever sends them
+// (see PreTranslateMessage)
+BOOL CPropertySheetRz::OnCommand(WPARAM wParam, LPARAM lParam)
+{
+	WORD id = LOWORD(wParam);
+	if (id == IDOK || id == IDCANCEL)
+		return TRUE;
+	return CPropertySheet::OnCommand(wParam, lParam);
+}
+
 BOOL CPropertySheetRz::OnInitDialog() 
 {
    BOOL bResult = CPropertySheet::OnInitDialog();
@@ -170,9 +180,24 @@ void CPropertySheetRz::Resize(bool force)
 
 BOOL CPropertySheetRz::PreTranslateMessage(MSG* pMsg) 
 {
-	if (!((CResizePage*) GetActivePage())->IsEditable())
+	// F3 / Shift+F3 : repeat the last search of the lister (Ctrl+F / F7) in the current page
+	if (pMsg->message == WM_KEYDOWN && pMsg->wParam == VK_F3 && CResizePage::HasLastFind())
+	{
+		CResizePage* pPage = (CResizePage*) GetActivePage();
+		if (pPage && !pPage->FindNext((0x8000 & GetKeyState(VK_SHIFT)) != 0))
+			MessageBeep(MB_ICONASTERISK);
+		return TRUE;
+	}
+	CResizePage* pActive = (CResizePage*) GetActivePage();
+	if (pActive && !pActive->IsEditable())
 		if (pMsg->message == WM_KEYDOWN ) 
 		{
+			// Enter must never reach the dialog manager (CPropertySheet::PreTranslateMessage ->
+			// IsDialogMessage): it turns it into WM_COMMAND/IDOK, which "closes" this modeless
+			// sheet. The active page becomes invalid and the next GetActivePage() crashes
+			// Total Commander. The pages that use Enter handle it before the sheet.
+			if (pMsg->wParam == VK_RETURN)
+				return TRUE;
 			if ((0x8000 & GetKeyState(VK_CONTROL))) // if CTRL
 			{
 //				if (pMsg->wParam == VK_TAB)
@@ -184,7 +209,6 @@ BOOL CPropertySheetRz::PreTranslateMessage(MSG* pMsg)
 				  || pMsg->wParam == VK_UP 
 				  || pMsg->wParam == VK_LEFT 
 				  || pMsg->wParam == VK_RIGHT 
-				  || pMsg->wParam == VK_RETURN
 				  || pMsg->wParam == VK_TAB)
 //                    return GetParent()->PostMessage(pMsg->message, pMsg->wParam, pMsg->lParam);
                     GetParent()->PostMessage(pMsg->message, pMsg->wParam, pMsg->lParam);

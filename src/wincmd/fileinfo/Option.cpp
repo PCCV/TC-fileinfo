@@ -63,6 +63,7 @@ void COption::DoDataExchange(CDataExchange* pDX)
 	DDX_Text(pDX, IDC_MaxD, op.MaxDepth);
 	DDX_Check(pDX, IDC_pdata, op.pdata);
 	DDX_Check(pDX, IDC_reloc, op.reloc);
+	DDX_Check(pDX, IDC_expandtree, op.expandtree);
 	DDX_Text(pDX, IDC_Path, CString(op.p_ini));
    //}}AFX_DATA_MAP
 }

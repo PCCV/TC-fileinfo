@@ -10,10 +10,203 @@
 #pragma hdrstop
 #include "dependencylist.h"
 #include <delayimp.h>
+#include <wctype.h>
 
 #include "..\..\..\common\ffile.h"
 
 BOOL test_Name( PCHAR str);
+
+/////////////////////////////////////////////////////////////////////////////
+// API sets (Windows 10 and later)
+//
+// "api-ms-win-*" and "ext-ms-*" are not files: the loader maps them to a host DLL
+// (KERNELBASE.dll, ucrtbase.dll...) with the API set schema that Windows maps in
+// every process (PEB->ApiSetMap). Only the schema version 6 (Windows 10 / 11) is
+// read; on older Windows the names are searched as files as before.
+
+struct API_SET_NAMESPACE_V6 { ULONG Version, Size, Flags, Count, EntryOffset, HashOffset, HashFactor; };
+struct API_SET_NAMESPACE_ENTRY_V6 { ULONG Flags, NameOffset, NameLength, HashedLength, ValueOffset, ValueCount; };
+struct API_SET_VALUE_ENTRY_V6 { ULONG Flags, NameOffset, NameLength, ValueOffset, ValueLength; };
+
+static const BYTE *GetApiSetMap()
+{
+	// TEB->ProcessEnvironmentBlock, then PEB->ApiSetMap (same offsets on x86/x64/ARM64)
+	const BYTE *teb = (const BYTE *) NtCurrentTeb();
+	if ( !teb ) return NULL;
+	const BYTE *peb = *(const BYTE * const *)(teb + (sizeof(void *) == 8 ? 0x60 : 0x30));
+	if ( !peb ) return NULL;
+	const BYTE *map = *(const BYTE * const *)(peb + (sizeof(void *) == 8 ? 0x68 : 0x38));
+	if ( !map || ((const API_SET_NAMESPACE_V6 *) map)->Version != 6 ) return NULL;
+	return map;
+}
+
+// Returns TRUE if pszName is an API set known to this Windows ("host" = host DLL,
+// empty if the API set has no host on this system). FALSE = not an API set name, or
+// no schema: search the name as a file.
+static BOOL ResolveApiSet( PCSTR pszName, CString &host )
+{
+	host.Empty();
+	if ( _strnicmp( pszName, "api-", 4 ) && _strnicmp( pszName, "ext-", 4 ) ) return FALSE;
+	const BYTE *map = GetApiSetMap();
+	if ( !map ) return FALSE;
+	const API_SET_NAMESPACE_V6 *ns = (const API_SET_NAMESPACE_V6 *) map;
+	if ( ns->Count > 100000 ) return FALSE;
+
+	// the loader compares the name without ".dll" up to its last hyphen
+	// ("api-ms-win-core-synch-l1-2-1" matches the entry "api-ms-win-core-synch-l1-2")
+	CString name( pszName );
+	if ( name.GetLength() > 4 && !name.Right(4).CompareNoCase(".dll") ) name = name.Left( name.GetLength() - 4 );
+	int hyphen = name.ReverseFind('-');
+	if ( hyphen <= 0 ) return FALSE;
+	int keyLen = hyphen;
+
+	const API_SET_NAMESPACE_ENTRY_V6 *entries = (const API_SET_NAMESPACE_ENTRY_V6 *)(map + ns->EntryOffset);
+	for ( ULONG i = 0; i < ns->Count; i++ )
+	{
+		const API_SET_NAMESPACE_ENTRY_V6 &e = entries[i];
+		if ( (int)(e.HashedLength / sizeof(WCHAR)) != keyLen ) continue;
+		const WCHAR *ename = (const WCHAR *)(map + e.NameOffset);
+		int k;
+		for ( k = 0; k < keyLen; k++ )
+		{
+			WCHAR c1 = ename[k], c2 = (WCHAR)(unsigned char) name[k];
+			if ( towlower(c1) != towlower(c2) ) break;
+		}
+		if ( k < keyLen ) continue;
+
+		// default host : the value without importer name
+		const API_SET_VALUE_ENTRY_V6 *values = (const API_SET_VALUE_ENTRY_V6 *)(map + e.ValueOffset);
+		const API_SET_VALUE_ENTRY_V6 *v = NULL;
+		for ( ULONG j = 0; j < e.ValueCount; j++ )
+			if ( values[j].NameLength == 0 ) { v = &values[j]; break; }
+		if ( !v && e.ValueCount ) v = &values[0];
+		if ( v && v->ValueLength )
+		{
+			const WCHAR *h = (const WCHAR *)(map + v->ValueOffset);
+			for ( ULONG c = 0; c < v->ValueLength / sizeof(WCHAR); c++ )
+				host += (char) h[c];
+		}
+		return TRUE;
+	}
+	return TRUE;	// api-/ext- name unknown to this Windows : no host
+}
+
+// 32 or 64 for a PE file, 0 otherwise
+static int PEBitness( PCSTR pszPath )
+{
+	HANDLE h = CreateFile( pszPath, GENERIC_READ, FILE_SHARE_READ | FILE_SHARE_WRITE, NULL, OPEN_EXISTING, 0, NULL );
+	if ( h == INVALID_HANDLE_VALUE ) return 0;
+	int bits = 0;
+	IMAGE_DOS_HEADER dos;
+	DWORD read;
+	if ( ReadFile( h, &dos, sizeof(dos), &read, NULL ) && read == sizeof(dos) && dos.e_magic == IMAGE_DOS_SIGNATURE
+		&& dos.e_lfanew > 0 && SetFilePointer( h, dos.e_lfanew, NULL, FILE_BEGIN ) != INVALID_SET_FILE_POINTER )
+	{
+		BYTE nt[4 + sizeof(IMAGE_FILE_HEADER) + 2];
+		if ( ReadFile( h, nt, sizeof(nt), &read, NULL ) && read == sizeof(nt) && *(DWORD *) nt == IMAGE_NT_SIGNATURE )
+		{
+			WORD magic = *(WORD *)(nt + 4 + sizeof(IMAGE_FILE_HEADER));
+			bits = (magic == IMAGE_NT_OPTIONAL_HDR64_MAGIC) ? 64 : (magic == IMAGE_NT_OPTIONAL_HDR32_MAGIC) ? 32 : 0;
+		}
+	}
+	CloseHandle( h );
+	return bits;
+}
+
+// System directory of the bitness of the file : a 32-bit program loads its DLLs from
+// SysWOW64 on 64-bit Windows, a 64-bit one from the real System32
+static void GetSystemDirForImage( BOOL image64, char *dir, UINT size )
+{
+	*dir = 0;
+	BOOL process64 = sizeof(void *) == 8;
+	if ( !image64 && process64 )
+	{
+		typedef UINT (WINAPI *PGETSYSWOW64DIR)(LPSTR, UINT);
+		PGETSYSWOW64DIR p = (PGETSYSWOW64DIR) GetProcAddress( GetModuleHandle("kernel32.dll"), "GetSystemWow64DirectoryA" );
+		if ( p && p( dir, size ) ) return;
+	}
+	else if ( image64 && !process64 )
+	{
+		BOOL wow64 = FALSE;
+		typedef BOOL (WINAPI *PISWOW64)(HANDLE, PBOOL);
+		PISWOW64 p = (PISWOW64) GetProcAddress( GetModuleHandle("kernel32.dll"), "IsWow64Process" );
+		if ( p && p( GetCurrentProcess(), &wow64 ) && wow64 && GetWindowsDirectory( dir, size ) )
+		{	// 32-bit Total Commander on 64-bit Windows : System32 is redirected, use Sysnative
+			lstrcatA( dir, "\\Sysnative" );
+			return;
+		}
+	}
+	GetSystemDirectory( dir, size );
+}
+
+BOOL MODULE_DEPENDENCY_LIST::FindImportedModule( PCSTR pszName, PSTR szPath, BOOL &bApiSet )
+{
+	*szPath = 0;
+	bApiSet = FALSE;
+	BOOL image64 = m_pPE->Is64bits() ? TRUE : FALSE;
+	char sysDir[MAX_PATH];
+	GetSystemDirForImage( image64, sysDir, MAX_PATH );
+
+	CString host;
+	if ( ResolveApiSet( pszName, host ) )
+	{
+		bApiSet = TRUE;
+		if ( host.IsEmpty() ) return FALSE;
+		CString path = CString(sysDir) + "\\" + host;		// the host DLLs are in the system directory
+		if ( GetFileAttributes( path ) == INVALID_FILE_ATTRIBUTES ) return FALSE;
+		lstrcpyn( szPath, path, MAX_PATH );
+		return TRUE;
+	}
+
+	// Search order of the loader: application directory, system directory,
+	// 16-bit system directory, Windows directory, current directory, PATH.
+	// Like the loader, skip the DLLs of the other bitness.
+	CString dirs = m_pPE->GetPath();
+	dirs += ";";
+	dirs += sysDir;
+	char winDir[MAX_PATH];
+	if ( GetWindowsDirectory( winDir, MAX_PATH ) )
+	{
+		dirs += ";";
+		dirs += CString(winDir) + "\\SYSTEM;" + winDir;
+	}
+	char curDir[MAX_PATH];
+	if ( GetCurrentDirectory( MAX_PATH, curDir ) ) { dirs += ";"; dirs += curDir; }
+	DWORD len = GetEnvironmentVariable( "PATH", NULL, 0 );
+	if ( len )
+	{
+		CString path;
+		GetEnvironmentVariable( "PATH", path.GetBuffer( len ), len );
+		path.ReleaseBuffer();
+		dirs += ";" + path;
+	}
+	int pos = 0;
+	CString firstFound;
+	while ( pos >= 0 )
+	{
+		CString dir = dirs.Tokenize( ";", pos );
+		if ( pos < 0 ) break;
+		dir.Trim();
+		dir.Trim('"');
+		if ( dir.IsEmpty() ) continue;
+		if ( dir.Right(1) != "\\" ) dir += "\\";
+		CString file = dir + pszName;
+		if ( GetFileAttributes( file ) == INVALID_FILE_ATTRIBUTES ) continue;
+		int bits = PEBitness( file );
+		if ( bits == 0 || bits == (image64 ? 64 : 32) )
+		{
+			lstrcpyn( szPath, file, MAX_PATH );
+			return TRUE;
+		}
+		if ( firstFound.IsEmpty() ) firstFound = file;
+	}
+	if ( !firstFound.IsEmpty() )
+	{	// only a DLL of the other bitness: show it anyway
+		lstrcpyn( szPath, firstFound, MAX_PATH );
+		return TRUE;
+	}
+	return FALSE;
+}
 
 MODULE_DEPENDENCY_LIST::MODULE_DEPENDENCY_LIST(  )
 {
@@ -37,8 +230,13 @@ void MODULE_DEPENDENCY_LIST::LoadPE( PE_EXE *pPE )
 		SetCurrentDirectory( pPE->GetPath() );				 // Switch to app's dir
 	}
 
-	m_errorType = AddDirectModule( );
-	m_errorType = AddDirectDelayedModule( );
+	if ( pPE->IsNE() )
+		m_errorType = AddNEModules( );
+	else
+	{
+		m_errorType = AddDirectModule( );
+		m_errorType = AddDirectDelayedModule( );
+	}
 	 
 	if ( *(pPE->GetPath()) != '\0')
 		SetCurrentDirectory( szOriginalPath );
@@ -84,6 +282,7 @@ PMODULE_FILE_INFO MODULE_DEPENDENCY_LIST::LookupModule( PSTR pszFileName, BOOL f
 	while ( p ) // While there's still entries in the list...
 	{
 		PSTR pszCompName = fFullName ? p->m_szFullName : p->m_szBaseName;
+		if ( !fFullName && p->IsApiSet() ) pszCompName = (PSTR) p->GetApiSetName();	// imported name
 		if ( 0 == lstrcmpi( pszFileName, pszCompName ) )
 			return p;
 		p = p->m_pNext;
@@ -140,17 +339,16 @@ errModuleDependencyList MODULE_DEPENDENCY_LIST::AddDirectModule()
 		} lastNameAdd = pImportDir->Name;
 // end
 		char szPath[MAX_PATH];
-		PSTR pszDontCare;
 		if ( pszBaseName )
 		{
 			pTemp = LookupModule( pszBaseName, FALSE );	
-			findyet = BOOL (pTemp);
-			if ( !findyet && !SearchPath(0, pszBaseName, 0, MAX_PATH, szPath, &pszDontCare))
-				pTemp = pNew->m_pNext = new MODULE_FILE_INFO( pszBaseName, pImportDir->Name, FALSE);
-			else
+			findyet = (pTemp != NULL);
+			if ( !findyet )
 			{
-				if (!findyet) 
-					pTemp = pNew->m_pNext = new MODULE_FILE_INFO( szPath, pImportDir->Name, TRUE );
+				BOOL bApiSet;
+				BOOL found = FindImportedModule( pszBaseName, szPath, bApiSet );
+				pTemp = pNew->m_pNext = new MODULE_FILE_INFO( found ? szPath : pszBaseName, pImportDir->Name, found );
+				if ( bApiSet ) pTemp->SetApiSet( pszBaseName );
 			}
 			CString strTemp="";
 
@@ -236,6 +434,36 @@ errModuleDependencyList MODULE_DEPENDENCY_LIST::AddDirectModule()
 	return errMDL_NO_ERROR;
 }
 
+// 16-bit New Executable: the modules come from the module reference table and
+// the imported functions from the relocation records of the segments.
+// NE modules have no delay-load imports.
+errModuleDependencyList MODULE_DEPENDENCY_LIST::AddNEModules()
+{
+	DeletePList( m_pList );
+	DeletePList( m_pListDelayed );
+	m_pList = new MODULE_FILE_INFO( (const PSTR) m_pPE->GetName(), 0, FALSE);
+	m_pListDelayed = new MODULE_FILE_INFO( (const PSTR) m_pPE->GetName(), 0, FALSE);
+	m_cModules = 1;
+	m_cDelayedModules = 1;
+
+	NE_MODULE *pNE = m_pPE->GetNE();
+	if ( !pNE || !pNE->IsValid() ) return errMDL_NOT_PE_FILE;
+
+	PMODULE_FILE_INFO pNew = m_pList;
+	const std::vector<NE_MODREF> &mods = pNE->ModuleRefs();
+	for (size_t i = 0; i < mods.size(); i++)
+	{
+		char szPath[MAX_PATH];
+		BOOL found = NE_FindModuleFile( mods[i].name.c_str(), m_pPE->GetPath(), szPath, MAX_PATH ) ? TRUE : FALSE;
+		PMODULE_FILE_INFO pInfo = new MODULE_FILE_INFO( found ? szPath : (PSTR) mods[i].name.c_str(), (long) (i + 1), found );
+		pInfo->SetNEImports( mods[i].name.c_str(), mods[i].imports );
+		pNew->m_pNext = pInfo;
+		pNew = pInfo;
+		m_cModules++;
+	}
+	return errMDL_NO_ERROR;
+}
+
 errModuleDependencyList MODULE_DEPENDENCY_LIST::AddDirectDelayedModule()
 {
 	if (m_pListDelayed) 	DeletePList( m_pListDelayed );
@@ -260,7 +488,6 @@ errModuleDependencyList MODULE_DEPENDENCY_LIST::AddDirectDelayedModule()
 	while( pDImportDesc->rvaDLLName )
 	{
 		char szPath[MAX_PATH];
-		PSTR pszDontCare;
 
 		bool bUsingRVA = pDImportDesc->grAttrs & 1;
 		PSTR pszDLLName = bUsingRVA
@@ -276,12 +503,10 @@ errModuleDependencyList MODULE_DEPENDENCY_LIST::AddDirectDelayedModule()
 		}
 		if (pszDLLName) 
 		{
-			if ( !SearchPath(0, pszDLLName, 0, MAX_PATH, szPath, &pszDontCare))
-				pNew->m_pNext = new MODULE_FILE_INFO( pszDLLName, 0, FALSE );
-			else
-			{
-				pNew->m_pNext = new MODULE_FILE_INFO( szPath, 0, TRUE );
-			}
+			BOOL bApiSet;
+			BOOL found = FindImportedModule( pszDLLName, szPath, bApiSet );
+			pNew->m_pNext = new MODULE_FILE_INFO( found ? szPath : pszDLLName, 0, found );
+			if ( bApiSet ) pNew->m_pNext->SetApiSet( pszDLLName );
 			CString strTemp="";
 // Add functions
 			bool bUsingRVA = pDImportDesc->grAttrs & 1;

@@ -56,7 +56,7 @@ public:
 	}
 	void SetText(CString &text);
 	void SetCenter(bool b=TRUE);
-	void CListpagePty::Renew();
+	virtual BOOL DoFind(LPCTSTR text, int flags) { return FindInRichEdit(m_Redit, text, flags); }
 
 protected:
 	void CleanUp();

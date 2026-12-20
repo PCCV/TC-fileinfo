@@ -43,6 +43,7 @@ public:
    virtual BOOL PreTranslateMessage(MSG* pMsg);
    protected:
    virtual BOOL OnNotify(WPARAM wParam, LPARAM lParam, LRESULT* pResult);
+   virtual BOOL OnCommand(WPARAM wParam, LPARAM lParam);
    //}}AFX_VIRTUAL
 
 // Implementation

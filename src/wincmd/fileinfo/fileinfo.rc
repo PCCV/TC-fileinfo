@@ -32,7 +32,7 @@ CAPTION "Imports / Exports"
 FONT 8, "MS Sans Serif", 0, 0, 0x1
 BEGIN
     LISTBOX         IDC_LIST1,53,7,237,47,LBS_NOINTEGRALHEIGHT | WS_VSCROLL | WS_TABSTOP
-    LISTBOX         IDC_LIST2,7,73,283,132,LBS_NOINTEGRALHEIGHT | NOT WS_BORDER | WS_VSCROLL | WS_HSCROLL | WS_TABSTOP,WS_EX_CLIENTEDGE
+    LISTBOX         IDC_LIST2,7,73,283,132,LBS_NOINTEGRALHEIGHT | LBS_EXTENDEDSEL | NOT WS_BORDER | WS_VSCROLL | WS_HSCROLL | WS_TABSTOP,WS_EX_CLIENTEDGE
     CONTROL         "Undecorate",IDC_undecorate,"Button",BS_AUTOCHECKBOX | WS_TABSTOP,102,60,53,10
     PUSHBUTTON      "Test Imported Function",IDC_BUTTON1,205,57,83,13
     LTEXT           "Modules :",IDC_STATIC,13,8,32,8
@@ -66,7 +66,9 @@ STYLE DS_SETFONT | WS_CHILD | WS_CAPTION
 CAPTION "Dll Dependency"
 FONT 8, "MS Sans Serif"
 BEGIN
-    CONTROL         "Tree1",IDC_TREE1,"SysTreeView32",TVS_HASBUTTONS | TVS_HASLINES | TVS_LINESATROOT | TVS_DISABLEDRAGDROP | TVS_SINGLEEXPAND | WS_BORDER | WS_TABSTOP,7,7,208,161
+    PUSHBUTTON      "Expand all",IDC_EXPANDALL,7,5,50,13
+    PUSHBUTTON      "Collapse all",IDC_COLLAPSEALL,61,5,50,13
+    CONTROL         "Tree1",IDC_TREE1,"SysTreeView32",TVS_HASBUTTONS | TVS_HASLINES | TVS_LINESATROOT | TVS_DISABLEDRAGDROP | TVS_SHOWSELALWAYS | WS_BORDER | WS_TABSTOP,7,22,208,146
 END
 
 IDD_Wait DIALOG  0, 0, 96, 41
@@ -130,6 +132,7 @@ BEGIN
     COMBOBOX        IDC_MaxD,60,173,32,30,CBS_DROPDOWN | CBS_SORT | WS_VSCROLL | WS_TABSTOP
     CONTROL         "Show Runtime FTable",IDC_pdata,"Button",BS_AUTOCHECKBOX | WS_TABSTOP,14,116,86,10
     CONTROL         "Show Relocations",IDC_reloc,"Button",BS_AUTOCHECKBOX | WS_TABSTOP,14,131,73,10
+    CONTROL         "Expand Dll Dependency tree",IDC_expandtree,"Button",BS_AUTOCHECKBOX | WS_TABSTOP,14,186,100,10
     EDITTEXT        IDC_Path,14,21,244,14,ES_AUTOHSCROLL | WS_DISABLED | NOT WS_TABSTOP
     LTEXT           "path of fileinfo.ini :",IDC_STATIC,14,10,58,8
     PUSHBUTTON      "Edit fileinfo.ini",IDC_Edit,128,7,48,14
@@ -197,8 +200,8 @@ END
 //
 
 VS_VERSION_INFO VERSIONINFO
- FILEVERSION 2,2,4,0
- PRODUCTVERSION 2,2,4,0
+ FILEVERSION 2,2,5,0
+ PRODUCTVERSION 2,2,5,0
  FILEFLAGSMASK 0x3fL
 #ifdef _DEBUG
  FILEFLAGS 0x1L
@@ -216,26 +219,26 @@ BEGIN
             VALUE "Comments", "Display File and Version Information in Total Commander 5.50+"
             VALUE "CompanyName", "François GANNIER"
             VALUE "FileDescription", "File Version Information for Total Commander 5.50"
-            VALUE "FileVersion", "2, 2, 4, 0"
+            VALUE "FileVersion", "2, 2, 5, 0"
             VALUE "InternalName", "fileinfo"
             VALUE "LegalCopyright", "François GANNIER, Copyright (C) 2002-2024"
             VALUE "LegalTrademarks", "Some code from Christian Ghisler, Thomas Weller (Special Thank for it's CFileVersionInfo  Class), Matt Pietrek"
             VALUE "OriginalFilename", "fileinfo.wlx"
             VALUE "ProductName", "Version info Application"
-            VALUE "ProductVersion", "2, 2, 4, 0"
+            VALUE "ProductVersion", "2, 2, 5, 0"
         END
         BLOCK "040c04b0"
         BEGIN
             VALUE "Comments", "Affiche les informations de Version des executables dans Total Commander 5.50+"
             VALUE "CompanyName", "François GANNIER"
             VALUE "FileDescription", "Versions Information pour Total Commander 5.50"
-            VALUE "FileVersion", "2, 2, 4, 0"
+            VALUE "FileVersion", "2, 2, 5, 0"
             VALUE "InternalName", "fileinfo"
             VALUE "LegalCopyright", "François GANNIER, Copyright (C) 2002-2024"
             VALUE "LegalTrademarks", "Christian Ghisler, Thomas Weller (un grand merci pour CFileVersionInfo  Class), Matt Pietrek"
             VALUE "OriginalFilename", "fileinfo.wlx"
             VALUE "ProductName", "Version info Application"
-            VALUE "ProductVersion", "2, 2, 4, 0"
+            VALUE "ProductVersion", "2, 2, 5, 0"
         END
     END
     BLOCK "VarFileInfo"
@@ -347,6 +350,7 @@ BEGIN
     IDS_STRING33            "\n2.22 - 01.07.2015\n   - Added : Implementation of ListLoadNext\n   - Added : links to support and donation\n   - Added : Context Menu for ""File properties""/""Image File Header""/""Manifest"" tabs\n   - Updated : links to HTML homepage and e-mail\n   - Fixed : DoS vulnerability (10 corrected)\n   - Fixed : crash with some EXE/DLL without resource\n   - Fixed : incorrect list of import functions in delayed DLL of x64 Applications\n   - Fixed : crash in ""Resource Dump"" with some chars in String Table\n   - Fixed : resources not shown if Manifest resource exist\n   - Fixed : some memory leaks\n"
     IDS_STRING34            "\n2.23 - 18.05.2017\n   - Fixed : ListLoadNext not really working (content not changed)\n   - Fixed : Pointer moved to arbitrary location\n   - Fixed : Missing values in ""Manifest""\n   - Fixed : Crash in ""Image File Header"" on some DLL\n   - Fixed : Crash in ""Image File Header"" with option ""Relocations"" (Dump_Pdata)\n   - Fixed : Memory leak\n"
     IDS_STRING35            "\n2.24 - 13.11.2024 (GizMoCuz)\n   - Added   : Support for ARM64, ARM64EC\n"
+    IDS_STRING36            "\n2.25 - 19.12.2026\n   - Added : 16-bit NE files (Windows 3.x, OS/2 1.x) : segments, resources, entry table, imported modules, relocations and version resource in 'Image File Header'\n   - Added : 'Dll Dependency' and 'Imports/Exports' tabs for NE files ; imported functions are checked against the export tables of the 16-bit modules\n   - Added : names of the functions imported by ordinal from the standard 16-bit Windows modules (KERNEL, USER, GDI, ...)\n   - Added : search (Ctrl+F / F7, F3, Shift+F3) in all tabs, including 'Dll Dependency' and 'Imports/Exports'\n   - Added : several functions can be selected and copied in 'Imports/Exports' (Ctrl+C, Ctrl+A, context menu)\n   - Added : 'Expand all' / 'Collapse all' in 'Dll Dependency' (buttons, context menu, Num * and Num /) and option to expand the tree\n   - Added : API sets (api-ms-win-*, ext-ms-*) are resolved to their host DLL like the Windows loader does\n   - Changed : 'Enter' or double-click opens a module in a new lister (F3 is now 'find next')\n   - Changed : imported functions are checked against the export table read from the file (no LoadLibrary) ; the DLLs of a 32-bit file are searched in SysWOW64\n   - Fixed : Enter in the 'Imports/Exports' tab crashed Total Commander\n   - Fixed : Windows 8 and later not recognized (tree not expanded, wrong Windows version)\n   - Fixed : ListLoadNext with LIB/OBJ/TLB and non-PE files\n"
 END
 
 #endif    // Anglais (États-Unis) resources

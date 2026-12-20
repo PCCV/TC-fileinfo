@@ -24,6 +24,7 @@ public:
     void SetPtr(PE_EXE * ptr) { m_pe = ptr; }
 	void SetSortOption( BOOL b) { m_bsort = b; }
 	void Renew(PE_EXE *pPE);
+	virtual BOOL DoFind(LPCTSTR text, int flags);
 
 	CRect   m_rectList;
 	CRect   m_rectModule;
@@ -52,6 +53,15 @@ protected:
 private:
 	void OnToggleListStyle();
 	void Load();
+	BOOL IsLoadable() { return m_pe && (m_pe->IsValid() || m_pe->IsNE()); }
+	PMODULE_FILE_INFO GetModuleInfo(int sel);
+	CString GetFunctionsText(BOOL all);
+	void CopyFunctions(BOOL all);
+	void SelectAllFunctions();
+	BOOL FindInFunctions(LPCTSTR text, int flags, int start);
+	void SelectFunction(int index);
+	void OpenModuleInLister();
+	CString FormatName(const CString &name);
 
 // Overrides
 	// ClassWizard generate virtual function overrides
@@ -73,6 +83,9 @@ protected:
 	afx_msg void OnTestImport();
 	afx_msg void OnSelchangeFunc();
 	afx_msg void OnSort();
+	afx_msg void OnContextMenu(CWnd* pWnd, CPoint point);
+	afx_msg BOOL OnMenu(UINT nID);
+	afx_msg void OnDblclkModules();
 	//}}AFX_MSG
 	DECLARE_MESSAGE_MAP()
 

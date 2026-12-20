@@ -10,6 +10,12 @@
 // ResizePage.h : header file
 //
 
+// Search flags, same values as lcs_xxx of the lister plugin interface
+#define FIND_FIRST       1
+#define FIND_MATCHCASE   2
+#define FIND_WHOLEWORDS  4
+#define FIND_BACKWARDS   8
+
 /////////////////////////////////////////////////////////////////////////////
 // CResizePage dialog
 
@@ -30,6 +36,22 @@ public:
 	virtual void Init() { m_first = TRUE; }
 	virtual void Resize(CRect &rectPage);
 	inline bool IsEditable() { return m_editmode; }
+
+// Search (Ctrl+F / F3 / Shift+F3 in the lister)
+	// Search for text in the page, flags = FIND_xxx. Returns TRUE and selects the match if found.
+	virtual BOOL DoFind(LPCTSTR text, int flags) { return FALSE; }
+	// Repeat the last search (F3 / Shift+F3)
+	BOOL FindNext(BOOL backwards);
+	static void SetLastFind(LPCTSTR text, int flags);
+	static BOOL HasLastFind() { return !s_findText.IsEmpty(); }
+	// Helpers for the pages
+	static BOOL MatchText(LPCTSTR haystack, LPCTSTR needle, int flags);
+	static BOOL FindInRichEdit(CRichEditCtrl &re, LPCTSTR text, int flags);
+	static BOOL CopyTextToClipboard(CWnd *pOwner, const CString &text);
+protected:
+	static CString s_findText;
+	static int     s_findFlags;
+public:
 // Dialog Data
 	//{{AFX_DATA(CResizePage)
 		// NOTE - ClassWizard will add data members here.
